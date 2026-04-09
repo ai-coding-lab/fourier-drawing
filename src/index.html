@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fourier Drawing</title>
+    <style>
+        :root {
+            --bg: #000000;
+            --panel: rgba(4, 18, 28, 0.88);
+            --line: rgba(0, 212, 255, 0.24);
+            --main: #00d4ff;
+            --sub: #ffb347;
+            --text: #f3fbff;
+            --muted: #7aa8bd;
+            --soft: #e7f7ff;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 20% 10%, rgba(0, 212, 255, 0.16), transparent 30%),
+                radial-gradient(circle at 80% 18%, rgba(255, 179, 71, 0.1), transparent 24%),
+                linear-gradient(180deg, #01070c 0%, #000000 100%);
+            color: var(--text);
+            font-family: "Space Mono", "IBM Plex Mono", "Courier New", monospace;
+        }
+
+        body {
+            display: grid;
+            place-items: center;
+        }
+
+        #stage {
+            position: relative;
+            width: min(100vw, calc(100vh * 9 / 16));
+            height: min(100vh, calc(100vw * 16 / 9));
+            max-height: 100vh;
+            aspect-ratio: 9 / 16;
+            background:
+                radial-gradient(circle at 50% 8%, rgba(0, 212, 255, 0.08), transparent 38%),
+                radial-gradient(circle at 50% 78%, rgba(255, 179, 71, 0.08), transparent 34%),
+                #000;
+            border: 1px solid rgba(0, 212, 255, 0.24);
+            box-shadow:
+                0 0 30px rgba(0, 212, 255, 0.08),
+                inset 0 0 40px rgba(0, 212, 255, 0.04);
+            overflow: hidden;
+        }
+
+        #stage::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background:
+                repeating-linear-gradient(
+                    180deg,
+                    rgba(255, 255, 255, 0.025) 0,
+                    rgba(255, 255, 255, 0.025) 1px,
+                    transparent 1px,
+                    transparent 6px
+                );
+            opacity: 0.16;
+            pointer-events: none;
+        }
+
+        #scene {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .hud {
+            position: absolute;
+            inset: 0 0 auto 0;
+            padding: 16px 14px 0;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .titleBlock h1 {
+            font-size: clamp(26px, 5vw, 42px);
+            line-height: 0.96;
+            letter-spacing: 0.12em;
+            color: var(--main);
+            text-shadow: 0 0 12px rgba(0, 212, 255, 0.9);
+        }
+
+        .titleBlock p {
+            margin-top: 6px;
+            font-size: 13px;
+            color: var(--muted);
+            line-height: 1.35;
+            max-width: 56ch;
+        }
+
+        .statsRow {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+            align-items: stretch;
+        }
+
+        .componentHero,
+        .stat,
+        .componentButton {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            backdrop-filter: blur(10px);
+        }
+
+        .componentHero {
+            flex: 1;
+            padding: 8px 10px;
+            box-shadow: inset 0 0 24px rgba(0, 212, 255, 0.08);
+        }
+
+        .componentHeroTop {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        .label {
+            font-size: 11px;
+            letter-spacing: 0.18em;
+            color: var(--muted);
+            text-transform: uppercase;
+        }
+
+        .heroValue {
+            display: flex;
+            align-items: baseline;
+            gap: 6px;
+            margin-top: 2px;
+        }
+
+        .heroValueNumber {
+            font-size: clamp(28px, 6vw, 42px);
+            line-height: 0.9;
+            color: var(--main);
+            text-shadow: 0 0 18px rgba(0, 212, 255, 0.9);
+        }
+
+        .heroValueText {
+            font-size: 11px;
+            color: var(--muted);
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        .componentHeroMeta {
+            text-align: right;
+        }
+
+        .stageName {
+            font-size: 14px;
+            letter-spacing: 0.18em;
+            color: var(--sub);
+            text-transform: uppercase;
+            text-shadow: 0 0 10px rgba(255, 179, 71, 0.6);
+        }
+
+        .stageHint {
+            margin-top: 3px;
+            font-size: 10px;
+            color: var(--muted);
+            line-height: 1.35;
+        }
+
+        .componentButtons {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .componentButton {
+            width: 100%;
+            font: inherit;
+            font-size: 16px;
+            font-weight: bold;
+            line-height: 1;
+            padding: 10px 10px;
+            color: var(--text);
+            text-align: center;
+        }
+
+        .componentButton[data-components="4"] {
+            color: var(--sub);
+            border-color: rgba(255, 179, 71, 0.38);
+        }
+
+        .componentButton[data-components="8"] {
+            color: var(--main);
+            border-color: rgba(0, 212, 255, 0.38);
+        }
+
+        .componentButton[data-components="30"] {
+            color: var(--soft);
+            border-color: rgba(231, 247, 255, 0.32);
+        }
+
+        .componentButton.is-active[data-components="4"] {
+            background: rgba(255, 179, 71, 0.12);
+            box-shadow: 0 0 14px rgba(255, 179, 71, 0.2);
+        }
+
+        .componentButton.is-active[data-components="8"] {
+            background: rgba(0, 212, 255, 0.12);
+            box-shadow: 0 0 14px rgba(0, 212, 255, 0.2);
+        }
+
+        .componentButton.is-active[data-components="30"] {
+            background: rgba(231, 247, 255, 0.09);
+            box-shadow: 0 0 14px rgba(231, 247, 255, 0.16);
+        }
+
+        .timeline {
+            margin-top: 8px;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+        }
+
+        .timelineFill {
+            width: 0%;
+            height: 100%;
+            border-radius: inherit;
+            background: linear-gradient(90deg, #ffb347 0%, #00d4ff 55%, #e7f7ff 100%);
+            box-shadow: 0 0 12px rgba(0, 212, 255, 0.5);
+        }
+
+        .accuracyPanel {
+            margin-top: 8px;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 6px;
+        }
+
+        .accuracyItem {
+            padding: 6px 6px 7px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .accuracyHead {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 6px;
+            font-size: 10px;
+            color: var(--muted);
+        }
+
+        .accuracyHead strong {
+            font-size: 11px;
+            color: var(--text);
+        }
+
+        .accuracyBar {
+            margin-top: 5px;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+        }
+
+        .accuracyFill {
+            width: 0%;
+            height: 100%;
+            border-radius: inherit;
+            background: linear-gradient(90deg, rgba(255,255,255,0.22), currentColor);
+        }
+
+        .accuracyItem[data-components="4"] { color: var(--sub); }
+        .accuracyItem[data-components="8"] { color: var(--main); }
+        .accuracyItem[data-components="30"] { color: var(--soft); }
+
+        .accuracyItem.is-active {
+            border-color: rgba(255, 255, 255, 0.18);
+            box-shadow: inset 0 0 16px rgba(255, 255, 255, 0.03);
+        }
+
+        .stat {
+            flex: 0 0 112px;
+            padding: 8px 10px;
+            min-height: 72px;
+        }
+
+        .value {
+            margin-top: 6px;
+            font-size: 20px;
+            color: var(--text);
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+        }
+
+        .value.sub {
+            color: var(--sub);
+            text-shadow: 0 0 10px rgba(255, 179, 71, 0.75);
+        }
+
+        @media (max-width: 520px) {
+            .hud {
+                padding: 14px 12px 0;
+            }
+
+            .titleBlock p {
+                font-size: 12px;
+            }
+
+            .heroValueNumber {
+                font-size: 28px;
+            }
+
+            .stageName {
+                font-size: 12px;
+            }
+
+            .value {
+                font-size: 18px;
+            }
+
+            .stat {
+                flex-basis: 98px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="stage">
+        <canvas id="scene"></canvas>
+
+        <div class="hud">
+            <div class="titleBlock">
+                <h1>FOURIER<br>DRAWING</h1>
+                <p>同じ図形でも、重ねる周波数成分が増えるほど輪郭が滑らかに再構成されます。</p>
+            </div>
+
+            <div class="statsRow">
+                <div class="componentHero">
+                    <div class="componentHeroTop">
+                        <div>
+                            <div class="label">Components</div>
+                            <div class="heroValue">
+                                <div class="heroValueNumber" id="componentValue">4</div>
+                                <div class="heroValueText">harmonics</div>
+                            </div>
+                        </div>
+                        <div class="componentHeroMeta">
+                            <div class="stageName" id="stageName">ROUGH</div>
+                            <div class="stageHint" id="stageHint">少ない成分で輪郭だけを再構成</div>
+                        </div>
+                    </div>
+
+                    <div class="componentButtons">
+                        <div class="componentButton is-active" data-components="4">4</div>
+                        <div class="componentButton" data-components="8">8</div>
+                        <div class="componentButton" data-components="30">30</div>
+                    </div>
+
+                    <div class="timeline">
+                        <div class="timelineFill" id="timelineFill"></div>
+                    </div>
+
+                    <div class="accuracyPanel">
+                        <div class="accuracyItem" data-components="4">
+                            <div class="accuracyHead"><strong>4</strong><span id="accuracy-4">0%</span></div>
+                            <div class="accuracyBar"><div class="accuracyFill" id="accuracy-fill-4"></div></div>
+                        </div>
+                        <div class="accuracyItem" data-components="8">
+                            <div class="accuracyHead"><strong>8</strong><span id="accuracy-8">0%</span></div>
+                            <div class="accuracyBar"><div class="accuracyFill" id="accuracy-fill-8"></div></div>
+                        </div>
+                        <div class="accuracyItem" data-components="30">
+                            <div class="accuracyHead"><strong>30</strong><span id="accuracy-30">0%</span></div>
+                            <div class="accuracyBar"><div class="accuracyFill" id="accuracy-fill-30"></div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="stat">
+                    <div class="label">Cycle</div>
+                    <div class="value sub" id="progressValue">0%</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="./app.js"></script>
+</body>
+</html>
